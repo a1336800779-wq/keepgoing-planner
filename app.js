@@ -1170,6 +1170,9 @@
             ? `<div class="task-fallback-line">🌙 保底版：${escapeHtml(task.fallback)}</div>`
             : '';
           const autoHtml = task.isAuto ? `<span class="tag-chip auto">🔁 自动</span>` : '';
+          const legacyHtml = task.isLegacyCarry
+            ? `<span class="tag-chip origin-date">📌 遗留${task.fromDate ? ` ${escapeHtml(task.fromDate.slice(5))}` : ''}</span>`
+            : '';
 
           let weeklyHtml = '';
           if (task.weeklyGoalId && task.weeklyAmount) {
@@ -1190,6 +1193,7 @@
                 <div class="task-title-line">
                   <span class="tag-chip ${task.tag}">${TAG_LABELS[task.tag] || '⚔️ 主线'} +${expVal}</span>
                   ${autoHtml}
+                  ${legacyHtml}
                   ${weeklyHtml}
                   ${timeHtml}
                   <span class="task-name">${escapeHtml(task.title)}</span>
@@ -1199,8 +1203,7 @@
               <div class="task-item-actions">
                 ${
                   !task.done
-                    ? `<button type="button" class="mini-action-btn" data-action="focus" title="2分钟破冰启动">🚀 2分</button>
-                       <button type="button" class="mini-action-btn" data-action="legacy" title="今天没做完，移入历史遗留任务区">📦 遗留</button>`
+                    ? `<button type="button" class="mini-action-btn" data-action="focus" title="2分钟破冰启动">🚀 2分</button>`
                     : ''
                 }
                 <button type="button" class="mini-action-btn del" data-action="delete" title="删除">✕</button>
@@ -2037,7 +2040,7 @@
       if (action === 'restore') {
         state.legacyTasks = state.legacyTasks.filter((x) => x.id !== legacyId);
         const day = ensureDay(selectedDateKey);
-        day.tasks.push({ ...item, id: 'restored-' + Date.now(), done: false });
+        day.tasks.push({ ...item, id: 'restored-' + Date.now(), done: false, isLegacyCarry: true });
         saveState();
         renderAll();
         showToast(`⚔️ 已调回至 ${selectedDateKey} 的任务副本`);
@@ -2382,8 +2385,33 @@
     });
   }
 
+  // 自动将今天之前（昨天及更早）未完成的任务归集到「历史遗留任务区」
+  function autoCollectPastUndoneToLegacy() {
+    const today = getTodayKey();
+    let moved = 0;
+    Object.keys(state.days)
+      .filter((k) => k < today)
+      .sort()
+      .forEach((dateKey) => {
+        const day = state.days[dateKey];
+        if (!day || !Array.isArray(day.tasks)) return;
+        const undone = day.tasks.filter((t) => !t.done);
+        if (undone.length === 0) return;
+        undone.forEach((t) => {
+          state.legacyTasks.unshift({ ...t, fromDate: t.fromDate || dateKey, done: false });
+          moved++;
+        });
+        day.tasks = day.tasks.filter((t) => t.done);
+      });
+    if (moved > 0) {
+      saveState();
+      showToast(`📦 已自动将往日 ${moved} 项未完成任务收入「历史遗留任务区」`);
+    }
+  }
+
   // ---------- 启动 ----------
   bindEvents();
+  autoCollectPastUndoneToLegacy();
   renderAll();
 
   // 若已配置云同步，启动时自动与云端同步一次
