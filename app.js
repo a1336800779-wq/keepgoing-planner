@@ -1540,11 +1540,20 @@
         const ctx = getAudioCtx();
         if (!ctx) return;
         const now = ctx.currentTime;
-        const freq = CLICK_SCALE[clickNoteIdx % CLICK_SCALE.length];
-        clickNoteIdx++;
-        // 清透空灵的水晶风铃主音 + 柔和八度泛音
-        playNote(ctx, freq, now, 0.16, 'sine', 0.048);
-        playNote(ctx, freq * 2, now + 0.02, 0.12, 'triangle', 0.02);
+        // 💧 1 号：Q 弹清透的泡泡水滴声（带轻微自然音高起伏，连点更灵动）
+        const pitchJitter = 0.94 + Math.random() * 0.12;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340 * pitchJitter, now);
+        osc.frequency.exponentialRampToValueAtTime(860 * pitchJitter, now + 0.085);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.14, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
       } catch {
         // ignore
       }
