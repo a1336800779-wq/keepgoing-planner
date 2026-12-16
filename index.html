@@ -198,6 +198,44 @@
     </div>
   </section>
 
+  <!-- ✨ 通栏：个人激励与感悟箴言模块（位于本周战略目标正上方） -->
+  <section class="panel quote-banner" aria-label="自我激励与感悟">
+    <div class="quote-display-row">
+      <button
+        type="button"
+        id="quote-current-trigger"
+        class="quote-current-btn"
+        title="点击展开全部历史句子，自由切换或增删改"
+      >
+        <span class="quote-mark" aria-hidden="true">❝</span>
+        <span id="quote-active-text" class="quote-active-text">允许不完美，只要不断链；每一次微小的推进都在重塑自己。</span>
+        <span class="quote-count-pill" id="quote-count-pill">1 句 · 点击切换 ▾</span>
+      </button>
+
+      <div class="quote-quick-actions">
+        <button type="button" id="btn-quote-next" class="ghost-btn small" title="随机/依次切换下一句">🔀 换一句</button>
+        <button type="button" id="btn-quote-toggle-drawer" class="btn-secondary small" title="管理、新增或编辑激励语录">📜 语录库</button>
+      </div>
+    </div>
+
+    <!-- 展开后的语录库（新增 + 选择历史句子 + 编辑/删除） -->
+    <div id="quote-drawer" class="quote-drawer hidden">
+      <form id="quote-form" class="quote-form">
+        <input
+          type="text"
+          id="quote-input"
+          placeholder="写下一句激励自己或当下的感悟（保存后旧句子也会全部保留）..."
+          autocomplete="off"
+          required
+        />
+        <button type="submit" id="btn-quote-submit" class="btn-add">+ 存入语录</button>
+        <button type="button" id="btn-quote-cancel-edit" class="ghost-btn small hidden">取消编辑</button>
+      </form>
+
+      <ul id="quote-list" class="quote-list"></ul>
+    </div>
+  </section>
+
   <!-- 通栏宽幅：本周战略目标（横跨日历 + 每日计划全宽） -->
   <section class="panel weekly-panel weekly-banner" aria-label="本周战略目标">
     <div class="weekly-banner-top">

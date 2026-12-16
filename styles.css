@@ -1078,6 +1078,167 @@ button:active { transform: scale(0.95); }
 .dot.boss { background: #ec4899; }
 
 /* ==========================================================================
+   ✨ 个人激励与感悟箴言模块（通栏位于本周战略上方）
+   ========================================================================== */
+.quote-banner {
+  max-width: 1320px;
+  margin: 0 auto 18px;
+  padding: 14px 20px;
+  border-color: rgba(251, 191, 36, 0.34);
+  background: linear-gradient(135deg, var(--surface), rgba(251, 191, 36, 0.06));
+}
+
+.quote-display-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.quote-current-btn {
+  flex: 1;
+  min-width: 220px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 10px;
+}
+
+.quote-current-btn:hover {
+  background: var(--surface-alt);
+}
+
+.quote-mark {
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+.quote-active-text {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  flex: 1;
+  word-break: break-word;
+}
+
+.quote-count-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: #f59e0b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quote-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.quote-drawer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.quote-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.quote-form input {
+  flex: 1;
+  min-width: 200px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.86rem;
+  outline: none;
+}
+
+.quote-form input:focus { border-color: var(--gold); }
+
+.quote-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.quote-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.quote-item:hover {
+  border-color: var(--border-strong);
+}
+
+.quote-item.active {
+  border-color: rgba(245, 158, 11, 0.78);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(56, 189, 248, 0.08));
+}
+
+.quote-item-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.quote-item-text {
+  font-size: 0.88rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.quote-item-meta {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quote-active-badge {
+  color: #f59e0b;
+  font-weight: 800;
+}
+
+.quote-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
    通栏宽幅：本周战略目标面板（与日历 + 每日计划等宽）
    ========================================================================== */
 .weekly-banner {
@@ -1794,6 +1955,10 @@ html, body {
   }
 
   .weekly-banner { margin-bottom: 14px; }
+  .quote-banner { padding: 11px 11px; margin-bottom: 12px; }
+  .quote-active-text { font-size: 0.88rem; }
+  .quote-quick-actions { width: 100%; }
+  .quote-quick-actions button { flex: 1; }
   .weekly-banner-top { gap: 10px; margin-bottom: 10px; }
   .weekly-form {
     width: 100%;

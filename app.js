@@ -199,6 +199,11 @@
           ]
         }
       },
+      quotes: [
+        { id: 'q-default-1', text: '允许不完美，只要不断链；每一次微小的推进都在重塑自己。', createdAt: today },
+        { id: 'q-default-2', text: '先做 2 分钟，行动本身会带来动力。', createdAt: today }
+      ],
+      activeQuoteId: 'q-default-1',
       shieldsUsed: 0
     };
   }
@@ -213,10 +218,16 @@
         ? parsed.settings.effectStyle
         : 'firework';
 
-      // 若是旧版存档升级，默认切到 INTJ 蓝图深色（除非用户明确存过 intjMigrated）
+      // 若是旧版存档升级，默认切到深色（除非用户明确存过 intjMigrated）
       const theme = parsed.settings?.intjMigrated
         ? parsed.settings.theme || 'dark'
         : 'dark';
+
+      const defaultQuotes = [
+        { id: 'q-default-1', text: '允许不完美，只要不断链；每一次微小的推进都在重塑自己。', createdAt: getTodayKey() },
+        { id: 'q-default-2', text: '先做 2 分钟，行动本身会带来动力。', createdAt: getTodayKey() }
+      ];
+      const quotes = Array.isArray(parsed.quotes) ? parsed.quotes : defaultQuotes;
 
       return {
         settings: {
@@ -243,6 +254,8 @@
             ? parsed.weeklyGoalsByWeek
             : {},
         days: parsed.days && typeof parsed.days === 'object' ? parsed.days : {},
+        quotes,
+        activeQuoteId: parsed.activeQuoteId || (quotes[0]?.id || ''),
         shieldsUsed: Number(parsed.shieldsUsed) || 0
       };
     } catch {
@@ -1308,8 +1321,58 @@
       .join('');
   }
 
+  // ---------- 渲染：个人激励与感悟箴言 ----------
+  let editingQuoteId = null;
+
+  function renderQuotes() {
+    if (!Array.isArray(state.quotes)) state.quotes = [];
+    const activeTextEl = document.getElementById('quote-active-text');
+    const countPillEl = document.getElementById('quote-count-pill');
+    const listEl = document.getElementById('quote-list');
+    if (!activeTextEl || !listEl) return;
+
+    const active = state.quotes.find((q) => q.id === state.activeQuoteId) || state.quotes[0];
+    if (active && state.activeQuoteId !== active.id) {
+      state.activeQuoteId = active.id;
+    }
+
+    activeTextEl.textContent = active
+      ? active.text
+      : '点这里写下第一句激励自己的话，或者记录此刻的感悟...';
+    if (countPillEl) {
+      countPillEl.textContent = `${state.quotes.length} 句 · 点击切换 ▾`;
+    }
+
+    if (state.quotes.length === 0) {
+      listEl.innerHTML = `<li class="task-empty">语录库还是空的 ✨ 写下一句鼓励自己的话吧！</li>`;
+      return;
+    }
+
+    listEl.innerHTML = state.quotes
+      .map((q) => {
+        const isActive = active && q.id === active.id;
+        return `
+          <li class="quote-item ${isActive ? 'active' : ''}" data-quote-id="${q.id}">
+            <div class="quote-item-main" data-q-action="select">
+              <div class="quote-item-text">${escapeHtml(q.text)}</div>
+              <div class="quote-item-meta">
+                <span>📅 ${escapeHtml(q.createdAt || '')}</span>
+                ${isActive ? '<span class="quote-active-badge">● 当前展示</span>' : '<span>点击切换展示</span>'}
+              </div>
+            </div>
+            <div class="quote-item-actions">
+              <button type="button" class="mini-action-btn" data-q-action="edit" title="修改这句">✏️ 编辑</button>
+              <button type="button" class="mini-action-btn del" data-q-action="delete" title="删除">✕</button>
+            </div>
+          </li>
+        `;
+      })
+      .join('');
+  }
+
   function renderAll() {
     renderStats();
+    renderQuotes();
     renderCalendar();
     renderWeeklyGoals();
     renderPlanner();
@@ -1871,6 +1934,102 @@
       setDayStatus(addDays(getTodayKey(), -1), 'shield');
       playGameSound('coin');
       showToast('🛡️ 护盾发动成功！昨天的断签已修补！');
+    });
+
+    // ✨ 个人激励与感悟箴言交互（增 / 删 / 改 / 点击展开选择历史句子 / 换一句）
+    const quoteDrawer = document.getElementById('quote-drawer');
+    const quoteInput = document.getElementById('quote-input');
+    const quoteSubmitBtn = document.getElementById('btn-quote-submit');
+    const quoteCancelBtn = document.getElementById('btn-quote-cancel-edit');
+
+    function toggleQuoteDrawer(forceOpen = null) {
+      if (!quoteDrawer) return;
+      const shouldOpen = forceOpen !== null ? forceOpen : quoteDrawer.classList.contains('hidden');
+      quoteDrawer.classList.toggle('hidden', !shouldOpen);
+      if (shouldOpen) renderQuotes();
+    }
+
+    function resetQuoteEditState() {
+      editingQuoteId = null;
+      if (quoteInput) quoteInput.value = '';
+      if (quoteSubmitBtn) quoteSubmitBtn.textContent = '+ 存入语录';
+      if (quoteCancelBtn) quoteCancelBtn.classList.add('hidden');
+    }
+
+    document.getElementById('quote-current-trigger')?.addEventListener('click', () => toggleQuoteDrawer());
+    document.getElementById('btn-quote-toggle-drawer')?.addEventListener('click', () => toggleQuoteDrawer());
+
+    document.getElementById('btn-quote-next')?.addEventListener('click', () => {
+      if (!state.quotes || state.quotes.length <= 1) {
+        toggleQuoteDrawer(true);
+        showToast('再多存几句感悟，就能一键轮换啦！');
+        return;
+      }
+      const idx = state.quotes.findIndex((q) => q.id === state.activeQuoteId);
+      const next = state.quotes[(idx + 1) % state.quotes.length];
+      state.activeQuoteId = next.id;
+      saveState();
+      renderQuotes();
+    });
+
+    quoteCancelBtn?.addEventListener('click', resetQuoteEditState);
+
+    document.getElementById('quote-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = quoteInput.value.trim();
+      if (!text) return;
+
+      if (editingQuoteId) {
+        const target = state.quotes.find((q) => q.id === editingQuoteId);
+        if (target) {
+          target.text = text;
+          state.activeQuoteId = target.id;
+        }
+        resetQuoteEditState();
+        saveState();
+        renderQuotes();
+        showToast('✏️ 语录已更新');
+      } else {
+        const newQ = { id: 'q-' + Date.now(), text, createdAt: getTodayKey() };
+        state.quotes.unshift(newQ);
+        state.activeQuoteId = newQ.id;
+        quoteInput.value = '';
+        saveState();
+        renderQuotes();
+        showToast('✨ 已存入语录库，旧句子也完整保留！');
+      }
+    });
+
+    document.getElementById('quote-list')?.addEventListener('click', (e) => {
+      const itemEl = e.target.closest('.quote-item');
+      if (!itemEl) return;
+      const qId = itemEl.dataset.quoteId;
+      const actionBtn = e.target.closest('button[data-q-action]');
+      const action = actionBtn ? actionBtn.dataset.qAction : 'select';
+
+      if (action === 'select') {
+        state.activeQuoteId = qId;
+        saveState();
+        renderQuotes();
+        toggleQuoteDrawer(false);
+        showToast('✨ 已切换顶部展示的激励句子');
+      } else if (action === 'edit') {
+        const target = state.quotes.find((q) => q.id === qId);
+        if (!target) return;
+        editingQuoteId = qId;
+        quoteInput.value = target.text;
+        quoteSubmitBtn.textContent = '💾 保存修改';
+        quoteCancelBtn.classList.remove('hidden');
+        quoteInput.focus();
+      } else if (action === 'delete') {
+        state.quotes = state.quotes.filter((q) => q.id !== qId);
+        if (editingQuoteId === qId) resetQuoteEditState();
+        if (state.activeQuoteId === qId) {
+          state.activeQuoteId = state.quotes[0]?.id || '';
+        }
+        saveState();
+        renderQuotes();
+      }
     });
 
     // 🗺️ 周目标新增与操作
