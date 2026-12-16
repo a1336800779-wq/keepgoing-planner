@@ -1,0 +1,4 @@
+﻿.netlify/
+*.bak
+keepgoing-auto-backup.json
+

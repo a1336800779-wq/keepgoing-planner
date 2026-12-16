@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="破壁日历" />
+  <meta name="theme-color" content="#0b081b" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>破壁日历 · KeepGoing</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 简约梦幻昼夜光影背景层 + 自定义高清壁纸层 -->
+  <div class="minimal-dream-bg" aria-hidden="true">
+    <div class="dream-base-sky"></div>
+    <div class="dream-mist mist-1"></div>
+    <div class="dream-mist mist-2"></div>
+    <div class="dream-mist mist-3"></div>
+    <div class="dream-fine-stars"></div>
+    <div id="custom-bg-photo" class="custom-bg-photo hidden"></div>
+    <div id="custom-bg-scrim" class="custom-bg-scrim hidden"></div>
+    <div id="sky-transition-wave" class="sky-transition-wave"></div>
+  </div>
+
+  <!-- 可点击的空中太阳 / 月亮互动开关（带轨道升落交替动画） -->
+  <button
+    type="button"
+    id="celestial-switcher"
+    class="celestial-switcher"
+    title="点击切换 ☀️ 太阳高亮 / 🌙 月亮柔光"
+    aria-label="点击太阳或月亮切换昼夜亮度"
+  >
+    <span class="celestial-orbit">
+      <!-- ☀️ 太阳（带旋转光芒） -->
+      <span class="celestial-body sun-body" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g class="sun-rays" stroke="#FDE047" stroke-width="3.2" stroke-linecap="round">
+            <line x1="32" y1="5" x2="32" y2="12"/>
+            <line x1="32" y1="52" x2="32" y2="59"/>
+            <line x1="5" y1="32" x2="12" y2="32"/>
+            <line x1="52" y1="32" x2="59" y2="32"/>
+            <line x1="12.9" y1="12.9" x2="17.8" y2="17.8"/>
+            <line x1="46.2" y1="46.2" x2="51.1" y2="51.1"/>
+            <line x1="51.1" y1="12.9" x2="46.2" y2="17.8"/>
+            <line x1="17.8" y1="46.2" x2="12.9" y2="51.1"/>
+          </g>
+          <circle cx="32" cy="32" r="15" fill="url(#sunGrad)" stroke="#FEF08A" stroke-width="2"/>
+          <defs>
+            <radialGradient id="sunGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(27 26) rotate(45) scale(22)">
+              <stop stop-color="#FFFBEB"/>
+              <stop offset="0.55" stop-color="#FDE047"/>
+              <stop offset="1" stop-color="#F97316"/>
+            </radialGradient>
+          </defs>
+        </svg>
+      </span>
+      <!-- 🌙 月亮（带柔和星芒） -->
+      <span class="celestial-body moon-body" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M40 12C27 13.5 17 24.5 17 37.5C17 50.5 27.5 60 41 58.5C31 54.5 26 45 27.5 34.5C29 24.5 34.5 17 40 12Z" fill="#FEF08A" stroke="#FEF9C3" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M46 18L47.8 22.2L52 24L47.8 25.8L46 30L44.2 25.8L40 24L44.2 22.2L46 18Z" fill="#FFFFFF"/>
+          <circle cx="51" cy="37" r="2" fill="#BAE6FD"/>
+        </svg>
+      </span>
+    </span>
+    <span class="celestial-label" id="celestial-label">🌙 夜间</span>
+  </button>
+
+  <!-- 全屏大型烟花与彩带特效画布 -->
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- 飘字特效容器（+EXP / +金币 / +周进度） -->
+  <div id="float-text-layer" aria-hidden="true"></div>
+
+  <!-- 游戏级「STAGE CLEAR / WEEKLY COMPLETE」全屏结算横幅 -->
+  <div id="clear-overlay" class="clear-overlay hidden" role="dialog" aria-live="polite">
+    <div class="clear-card" id="clear-card">
+      <div class="clear-rays" aria-hidden="true"></div>
+      <div class="clear-badge-top" id="clear-badge-top">🎉 今日通关</div>
+      <div class="clear-stars" id="clear-stars">★ ★ ★</div>
+      <h2 class="clear-title" id="clear-title">今日副本完美通关！</h2>
+      <p class="clear-praise" id="clear-praise">精密规划，完美执行！</p>
+
+      <div class="clear-loot-row" id="clear-loot-row">
+        <div class="loot-pill exp">✨ <span id="loot-exp">+100</span> 经验</div>
+        <div class="loot-pill coin">🪙 <span id="loot-coin">+30</span> 金币</div>
+        <div class="loot-pill streak" id="loot-third-pill">🔥 <span id="loot-streak">连击 1 天</span></div>
+      </div>
+
+      <div class="clear-levelup hidden" id="clear-levelup">
+        🎉 <strong>恭喜升级！</strong> 晋升为 <span id="clear-new-rank">2级 破局勇者</span>
+      </div>
+
+      <button type="button" id="btn-close-clear" class="clear-confirm-btn">收下战利品 ✨</button>
+    </div>
+  </div>
+
+  <!-- 顶部导航栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">🌟</div>
+      <div>
+        <h1 class="brand-title">破壁日历 <span class="brand-sub">✨ 梦幻闯关版</span></h1>
+        <p class="brand-tagline">每天点亮一颗小星星 · 轻松坚持不放弃</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <!-- 达成特效选择器 -->
+      <div class="effect-picker" title="切换通关特效">
+        <span class="picker-label">通关特效</span>
+        <select id="effect-style-select" aria-label="选择通关特效">
+          <option value="firework">🎆 荣耀烟花秀</option>
+          <option value="stamp">🏆 三星盖章礼炮</option>
+          <option value="flame">🔥 狂暴燃火连击</option>
+        </select>
+      </div>
+
+      <button id="btn-routines" class="ghost-btn" title="管理每日自动填入的固定必做事项">
+        🔁 每日必做 <span class="count-chip" id="top-routine-count">0</span>
+      </button>
+
+      <button id="btn-shop" class="shop-btn" title="用坚持赚到的金币兑换现实犒劳或道具">
+        🎁 奖励屋 <span class="coin-pill">🪙 <strong id="top-coins">0</strong></span>
+      </button>
+      <button id="btn-wallpaper" class="ghost-btn" title="自定义上传背景壁纸、调节亮度与模糊度">
+        🖼️ 换壁纸
+      </button>
+      <button id="btn-sound" class="icon-btn" title="切换通关音效" aria-label="切换通关音效">
+        <span id="sound-icon">🔊</span>
+      </button>
+      <button id="btn-theme" class="icon-btn" title="切换梦幻星云 / 晨曦云海主题" aria-label="切换主题">
+        <span id="theme-icon">☀️</span>
+      </button>
+      <button id="btn-backup" class="ghost-btn sync-trigger-btn" title="手机电脑云同步与电脑本地备份">
+        <span id="sync-status-dot" class="sync-dot offline"></span>
+        <span id="sync-btn-label">☁️ 同步 / 备份</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 游戏角色 HUD + 核心激励仪表盘 -->
+  <section class="stats-strip" aria-label="玩家等级与闯关进度">
+    <div class="stat-card hero-card">
+      <div class="hero-avatar" id="hero-avatar">🧭</div>
+      <div class="stat-body full">
+        <div class="hero-top-row">
+          <span class="hero-level" id="hero-level">LV.1</span>
+          <span class="hero-title" id="hero-title">新手村旅人</span>
+        </div>
+        <div class="progress-track exp-track">
+          <div class="progress-fill exp-fill" id="hero-exp-bar" style="width: 0%"></div>
+        </div>
+        <div class="hero-exp-row">
+          <span class="stat-hint" id="hero-exp-text">0 / 120 EXP</span>
+          <span class="coin-mini">🪙 <strong id="stat-coins">0</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stat-card streak-card">
+      <div class="stat-icon">🔥</div>
+      <div class="stat-body">
+        <div class="stat-label">当前连击</div>
+        <div class="stat-value"><span id="stat-streak">0</span> <small>天</small></div>
+        <div class="stat-hint" id="streak-hint">今天通关，开启第 1 天！</div>
+      </div>
+    </div>
+
+    <div class="stat-card milestone-card">
+      <div class="stat-body full">
+        <div class="milestone-header">
+          <span class="stat-label" id="next-milestone-label">下一个目标：破3天魔咒</span>
+          <span class="milestone-ratio" id="next-milestone-ratio">0 / 3 天</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="milestone-progress" style="width: 0%"></div>
+        </div>
+        <div class="badges-row" id="badges-row"></div>
+      </div>
+    </div>
+
+    <div class="stat-card shield-card">
+      <div class="stat-icon">🛡️</div>
+      <div class="stat-body">
+        <div class="stat-label">防断签护盾 / 累计通关</div>
+        <div class="stat-value">
+          <span id="stat-shields">1</span> <small>盾</small>
+          <span class="divider">·</span>
+          <span id="stat-total">0</span> <small>关</small>
+        </div>
+        <div class="stat-hint" id="month-rate-hint">最长连击 0 天 · 本月 0%</div>
+      </div>
+      <button id="btn-use-shield" class="shield-use-btn hidden" title="用护盾修补昨天的断签">修补昨天</button>
+    </div>
+  </section>
+
+  <!-- 通栏宽幅：本周战略目标（横跨日历 + 每日计划全宽） -->
+  <section class="panel weekly-panel weekly-banner" aria-label="本周战略目标">
+    <div class="weekly-banner-top">
+      <div>
+        <h2 class="section-heading">🗺️ 本周战略目标 <span class="week-range-pill" id="week-range-label">本周</span></h2>
+        <p class="muted-text">在下方每日任务中关联周目标，勾选完成后周进度自动推进，达成 100% 触发史诗通关庆典！</p>
+      </div>
+
+      <form id="weekly-form" class="weekly-form">
+        <input
+          type="text"
+          id="weekly-title"
+          placeholder="写下本周目标（例：阅读《原则》 / 刷题 / 跑步）"
+          autocomplete="off"
+          required
+        />
+        <input
+          type="number"
+          id="weekly-target"
+          min="1"
+          max="99999"
+          value="100"
+          title="目标总量"
+          required
+        />
+        <input
+          type="text"
+          id="weekly-unit"
+          value="页"
+          maxlength="8"
+          placeholder="单位"
+          title="计量单位（页/分钟/次/公里）"
+          required
+        />
+        <button type="submit" class="btn-add">+ 立项</button>
+      </form>
+    </div>
+
+    <div id="weekly-list" class="weekly-list"></div>
+  </section>
+
+  <!-- 主工作区：左列（日历） / 右列（每日任务副本 + 历史遗留任务区） -->
+  <main class="workspace">
+    <!-- 左列 -->
+    <div class="column-stack">
+      <!-- 1. 闯关日历地图 -->
+      <section class="panel calendar-panel" aria-label="闯关日历地图">
+        <div class="panel-header">
+          <div class="cal-nav">
+            <button id="btn-prev-month" class="icon-btn small" aria-label="上个月">‹</button>
+            <h2 id="cal-month-title" class="cal-title">2026年 12月</h2>
+            <button id="btn-next-month" class="icon-btn small" aria-label="下个月">›</button>
+          </div>
+          <div class="cal-header-right">
+            <span class="month-chest-pill" id="month-chest-pill">⭐ 本月已通关 0 关</span>
+            <button id="btn-today" class="ghost-btn small">回到今天</button>
+          </div>
+        </div>
+
+        <div class="cal-tip">
+          🎮 点击日期进入当日副本；点击右上角 <strong>○ / ★</strong>（或双击日期）立即触发<strong>通关大烟花与战利品结算</strong>！
+        </div>
+
+        <div class="cal-weekdays" aria-hidden="true">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+        </div>
+
+        <div id="calendar-grid" class="cal-grid" role="grid"></div>
+
+        <div class="cal-legend">
+          <span class="legend-item"><i class="dot full"></i> ★★★ 完美通关</span>
+          <span class="legend-item"><i class="dot mini"></i> ★★☆ 保底通关</span>
+          <span class="legend-item"><i class="dot shield"></i> 🛡️ 护盾守阵</span>
+          <span class="legend-item"><i class="dot boss"></i> 🎁 周日双倍金币</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- 右列 -->
+    <div class="column-stack">
+      <!-- 1. 每日任务副本 -->
+      <section class="panel planner-panel" aria-label="每日任务副本">
+        <div class="panel-header planner-header">
+          <div>
+            <div class="selected-date-row">
+              <h2 id="selected-date-title">今天</h2>
+              <span id="selected-date-badge" class="status-pill pending">待挑战</span>
+            </div>
+            <p id="selected-date-sub" class="muted-text">2026-12-16 星期三</p>
+          </div>
+
+          <div class="checkin-actions">
+            <button id="btn-mini-checkin" class="btn-secondary" title="状态不好？完成最低保底也能通关保连击">
+              🌙 保底通关
+            </button>
+            <button id="btn-full-checkin" class="btn-primary">
+              🎆 确认今日通关
+            </button>
+          </div>
+        </div>
+
+        <!-- 2分钟破冰计时条 -->
+        <div id="focus-bar" class="focus-bar hidden">
+          <div class="focus-info">
+            <span class="focus-tag">🚀 2分钟破冰</span>
+            <strong id="focus-task-name">正在挑战...</strong>
+          </div>
+          <div class="focus-controls">
+            <span id="focus-clock" class="focus-clock">02:00</span>
+            <button id="btn-focus-toggle" class="ghost-btn small">暂停</button>
+            <button id="btn-focus-done" class="btn-primary small">击败任务 +EXP</button>
+            <button id="btn-focus-close" class="icon-btn small" title="关闭计时器">✕</button>
+          </div>
+        </div>
+
+        <!-- 计划写入表单（含关联本周目标进度） -->
+        <form id="task-form" class="task-form">
+          <div class="task-input-row">
+            <input
+              type="text"
+              id="task-title"
+              placeholder="写下今天要攻略的任务（例：阅读 20 页）..."
+              autocomplete="off"
+              required
+            />
+            <button type="submit" class="btn-add">+ 接取</button>
+          </div>
+          <div class="task-meta-row">
+            <select id="task-tag" aria-label="任务类型">
+              <option value="core">⚔️ 主线 (+25 EXP)</option>
+              <option value="habit">🔁 修炼 (+15 EXP)</option>
+              <option value="quick">⚡ 支线 (+10 EXP)</option>
+            </select>
+            <input type="time" id="task-time" title="可选：计划时间点" aria-label="计划时间" />
+            <input
+              type="text"
+              id="task-fallback"
+              class="fallback-input"
+              placeholder="可选保底版（例：只读 2 页）"
+              autocomplete="off"
+            />
+          </div>
+          <!-- 联动周目标行 -->
+          <div class="task-link-row">
+            <span class="link-label">🎯 关联周目标</span>
+            <select id="task-weekly-select" aria-label="关联本周战略目标">
+              <option value="">不关联周目标</option>
+            </select>
+            <div id="task-weekly-amount-wrap" class="amount-wrap hidden">
+              <span>推进</span>
+              <input type="number" id="task-weekly-amount" min="1" max="9999" value="20" />
+              <span id="task-weekly-unit-hint">页</span>
+            </div>
+          </div>
+        </form>
+
+        <!-- 快捷工具栏 -->
+        <div class="planner-toolbar">
+          <div class="task-progress-summary">
+            任务进度 <strong id="task-done-count">0</strong> / <span id="task-total-count">0</span>
+          </div>
+          <div class="toolbar-btns">
+            <button id="btn-open-routines-inline" class="text-btn" title="管理每日自动填入事项">🔁 管理每日必做</button>
+            <button id="btn-move-undone-legacy" class="text-btn" title="将今天所有未完成任务移入历史遗留任务区">📦 未完成移入遗留</button>
+          </div>
+        </div>
+
+        <!-- 计划列表 -->
+        <ul id="task-list" class="task-list"></ul>
+
+        <!-- 每日心情与一句话复盘 -->
+        <div class="reflection-box">
+          <div class="reflection-header">
+            <span class="reflection-title">📝 战略日志 & 今日状态</span>
+            <div class="mood-picker" id="mood-picker" role="group" aria-label="选择今日心情">
+              <button type="button" class="mood-btn" data-mood="🔥">🔥 高效心流</button>
+              <button type="button" class="mood-btn" data-mood="🙂">🙂 按部就班</button>
+              <button type="button" class="mood-btn" data-mood="😮‍💨">😮‍💨 残血守阵</button>
+              <button type="button" class="mood-btn" data-mood="🛋️">🛋️ 战略休整</button>
+            </div>
+          </div>
+          <textarea
+            id="daily-note"
+            rows="2"
+            placeholder="复盘今天的执行效率，或给明天的自己留一条指令..."
+          ></textarea>
+        </div>
+      </section>
+
+      <!-- 2. 历史遗留任务区 -->
+      <section class="panel legacy-panel" aria-label="历史遗留任务区">
+        <div class="panel-header">
+          <div>
+            <h2 class="section-heading">📦 历史遗留任务区 <span class="count-chip" id="legacy-count">0</span></h2>
+            <p class="muted-text">当天没完成的任务可以无压力移到这里，随时调回当日继续攻略或直接清算。</p>
+          </div>
+        </div>
+        <ul id="legacy-list" class="legacy-list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <!-- Toast 提示 -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- 🔁 每日固定必做管理模态框 -->
+  <div id="routines-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="routines-title">
+    <div class="modal-card shop-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="routines-title">🔁 每日固定必做（自动每日填入）</h3>
+          <p class="muted-text">在这里添加的事项，每天都会自动填入当日计划表，再也不用重复手写。</p>
+        </div>
+        <button id="btn-close-routines" class="icon-btn small" aria-label="关闭">✕</button>
+      </div>
+
+      <form id="routine-form" class="routine-form">
+        <div class="task-input-row">
+          <input type="text" id="routine-title" placeholder="输入每天必做的事（例：背单词 15 分钟 / 晚间复盘）" required />
+          <button type="submit" class="btn-primary small">+ 添加</button>
+        </div>
+        <div class="task-meta-row">
+          <select id="routine-tag">
+            <option value="habit">🔁 日常修炼 (+15 EXP)</option>
+            <option value="core">⚔️ 主线任务 (+25 EXP)</option>
+            <option value="quick">⚡ 支线小事 (+10 EXP)</option>
+          </select>
+          <input type="time" id="routine-time" title="可选时间" />
+          <input type="text" id="routine-fallback" class="fallback-input" placeholder="可选保底版（例：只看 3 个单词）" />
+        </div>
+      </form>
+
+      <div id="routines-list" class="shop-list"></div>
+    </div>
+  </div>
+
+  <!-- 🎁 奖励兑换屋模态框 -->
+  <div id="shop-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+    <div class="modal-card shop-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="shop-title">🎁 冒险者奖励屋</h3>
+          <p class="muted-text">用坚持赚到的金币，光明正大地犒劳自己！</p>
+        </div>
+        <div class="shop-header-right">
+          <span class="coin-pill large">🪙 <strong id="shop-coins">0</strong></span>
+          <button id="btn-close-shop" class="icon-btn small" aria-label="关闭">✕</button>
+        </div>
+      </div>
+
+      <div id="shop-list" class="shop-list"></div>
+
+      <form id="add-reward-form" class="add-reward-form">
+        <input type="text" id="reward-name" placeholder="添加自定义奖励（如：买新书 / 吃顿火锅）" required />
+        <input type="number" id="reward-cost" min="10" max="9999" step="10" value="80" title="所需金币" />
+        <button type="submit" class="btn-primary small">+ 添加</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 🖼️ 自定义壁纸与亮度调节模态框 -->
+  <div id="wallpaper-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="wallpaper-title">
+    <div class="modal-card sync-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="wallpaper-title">🖼️ 自定义壁纸 & 昼夜亮度</h3>
+          <p class="muted-text">从电脑或 iPhone 相册选任意喜欢的图片当背景，自动压缩保存在本机。</p>
+        </div>
+        <button id="btn-close-wallpaper" class="icon-btn small" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="wp-upload-grid">
+        <div class="wp-slot">
+          <div class="wp-slot-title">☀️ 白天壁纸（可只传一张通用）</div>
+          <div class="wp-preview" id="wp-preview-day">未设置（使用默认纯色渐变）</div>
+          <div class="wp-slot-actions">
+            <label class="btn-primary small file-label">
+              选择白天图
+              <input type="file" id="input-wp-day" accept="image/*" hidden />
+            </label>
+            <button type="button" id="btn-clear-wp-day" class="ghost-btn small">清除</button>
+          </div>
+        </div>
+
+        <div class="wp-slot">
+          <div class="wp-slot-title">🌙 夜晚壁纸（留空则自动复用白天图调暗）</div>
+          <div class="wp-preview" id="wp-preview-night">未设置（自动复用白天图或默认夜色）</div>
+          <div class="wp-slot-actions">
+            <label class="btn-secondary small file-label">
+              选择夜晚图
+              <input type="file" id="input-wp-night" accept="image/*" hidden />
+            </label>
+            <button type="button" id="btn-clear-wp-night" class="ghost-btn small">清除</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wp-sliders">
+        <label class="wp-slider-row">
+          <span>☀️ 白天亮度：<strong id="val-bright-day">105%</strong></span>
+          <input type="range" id="range-bright-day" min="50" max="150" value="105" />
+        </label>
+        <label class="wp-slider-row">
+          <span>🌙 夜晚亮度：<strong id="val-bright-night">68%</strong></span>
+          <input type="range" id="range-bright-night" min="25" max="120" value="68" />
+        </label>
+        <label class="wp-slider-row">
+          <span>🌫️ 背景柔和模糊：<strong id="val-wp-blur">0px</strong></span>
+          <input type="range" id="range-wp-blur" min="0" max="16" value="0" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ☁️ 多端云同步 & 💾 电脑本地备份中心 -->
+  <div id="backup-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="backup-title">
+    <div class="modal-card sync-modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="backup-title">☁️ 多端云同步 & 💾 电脑本地备份</h3>
+          <p class="muted-text" id="sync-status-detail">未配置云同步 · 当前仅保存在本机浏览器</p>
+        </div>
+        <button id="btn-close-backup" class="icon-btn small" aria-label="关闭">✕</button>
+      </div>
+
+      <!-- 区域 1：电脑 ↔ iPhone 自动云同步（GitHub 私有 Gist，永久免费） -->
+      <div class="sync-section">
+        <div class="sync-section-title">📱 电脑 ↔ iPhone 自动云同步（GitHub 私有云 · 免费）</div>
+        <p class="muted-text small-tip">
+          电脑填一次 GitHub Token（仅需勾选 <code>gist</code> 权限），之后电脑与 iPhone 自动双向同步；手机端直接粘贴配对码即可秒连。
+        </p>
+
+        <div class="sync-inputs">
+          <input type="password" id="sync-token-input" placeholder="粘贴 GitHub Token（ghp_...）" autocomplete="off" />
+          <input type="text" id="sync-gist-input" placeholder="云端档案 ID（首次留空自动创建）" autocomplete="off" />
+        </div>
+
+        <div class="modal-actions compact">
+          <button id="btn-sync-now" class="btn-primary small">☁️ 保存并立即同步</button>
+          <button id="btn-copy-pair" class="btn-secondary small" title="把配对码发到微信/备忘录，在 iPhone 上粘贴即可同步">📱 复制手机配对码</button>
+          <button id="btn-paste-pair" class="ghost-btn small" title="在 iPhone 上粘贴电脑生成的配对码">📥 粘贴配对码</button>
+        </div>
+      </div>
+
+      <hr class="modal-divider" />
+
+      <!-- 区域 2：电脑本地硬盘备份 -->
+      <div class="sync-section">
+        <div class="sync-section-title">💾 电脑本地硬盘备份（双保险）</div>
+        <p class="muted-text small-tip" id="local-autobackup-status">
+          在电脑 Edge/Chrome 上可绑定一个本地 JSON 文件，以后每次修改自动写入你的电脑硬盘。
+        </p>
+        <div class="modal-actions compact">
+          <button id="btn-bind-local-file" class="btn-secondary small">📁 绑定电脑自动备份文件</button>
+          <button id="btn-export-json" class="ghost-btn small">⬇️ 立即下载备份 (.json)</button>
+          <label class="ghost-btn small file-label">
+            ⬆️ 导入存档
+            <input type="file" id="input-import-json" accept="application/json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <hr class="modal-divider" />
+      <div class="modal-footer-row">
+        <span class="muted-text">一键体验「每日自动填入 + 周目标 80%→100% 大烟花」？</span>
+        <button id="btn-load-demo" class="text-btn">✨ 填充演示存档</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
