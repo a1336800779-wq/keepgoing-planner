@@ -204,6 +204,7 @@
         { id: 'q-default-2', text: '先做 2 分钟，行动本身会带来动力。', createdAt: today }
       ],
       activeQuoteId: 'q-default-1',
+      insights: [],
       shieldsUsed: 0
     };
   }
@@ -256,6 +257,7 @@
         days: parsed.days && typeof parsed.days === 'object' ? parsed.days : {},
         quotes,
         activeQuoteId: parsed.activeQuoteId || (quotes[0]?.id || ''),
+        insights: Array.isArray(parsed.insights) ? parsed.insights : [],
         shieldsUsed: Number(parsed.shieldsUsed) || 0
       };
     } catch {
@@ -1370,10 +1372,78 @@
       .join('');
   }
 
+  // ---------- 渲染：心得感悟记录区 ----------
+  let editingInsightId = null;
+  let activeInsightFilter = 'all';
+
+  const INSIGHT_TAG_ICONS = {
+    灵感: '💡',
+    读书: '📚',
+    成长: '🌱',
+    复盘: '🧠',
+    生活: '✨'
+  };
+
+  function formatDateTimeNow() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    return `${formatDateKey(now)} ${hh}:${mm}`;
+  }
+
+  function renderInsights() {
+    if (!Array.isArray(state.insights)) state.insights = [];
+    const countEl = document.getElementById('insights-count');
+    const listEl = document.getElementById('insights-list');
+    if (!listEl) return;
+
+    if (countEl) countEl.textContent = state.insights.length;
+
+    document.querySelectorAll('#insight-filters .filter-pill').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.filter === activeInsightFilter);
+    });
+
+    const filtered =
+      activeInsightFilter === 'all'
+        ? state.insights
+        : state.insights.filter((item) => item.tag === activeInsightFilter);
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <li class="task-empty">
+          ${state.insights.length === 0 ? '还没有记录过心得感悟 📖<br /><small>平时灵光一闪、读书体会或复盘收获都可以随时记在这里！</small>' : '当前标签下还没有感悟记录'}
+        </li>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((item) => {
+        const icon = INSIGHT_TAG_ICONS[item.tag] || '📝';
+        return `
+          <li class="insight-card" data-insight-id="${item.id}">
+            <div class="insight-card-top">
+              <div class="insight-meta">
+                <span class="tag-chip weekly-link">${icon} ${escapeHtml(item.tag || '灵感')}</span>
+                <span>🕒 ${escapeHtml(item.createdAt || '')}</span>
+              </div>
+              <div class="task-item-actions">
+                <button type="button" class="mini-action-btn" data-i-action="edit" title="编辑">✏️ 编辑</button>
+                <button type="button" class="mini-action-btn del" data-i-action="delete" title="删除">✕</button>
+              </div>
+            </div>
+            <div class="insight-body">${escapeHtml(item.content)}</div>
+          </li>
+        `;
+      })
+      .join('');
+  }
+
   function renderAll() {
     renderStats();
     renderQuotes();
     renderCalendar();
+    renderInsights();
     renderWeeklyGoals();
     renderPlanner();
     renderLegacyTasks();
@@ -2029,6 +2099,93 @@
         }
         saveState();
         renderQuotes();
+      }
+    });
+
+    // 📖 心得感悟记录区交互（新增 / 编辑 / 删除 / 标签筛选 / Ctrl+Enter 快捷保存）
+    const insightForm = document.getElementById('insight-form');
+    const insightContent = document.getElementById('insight-content');
+    const insightTag = document.getElementById('insight-tag');
+    const insightSubmitBtn = document.getElementById('btn-insight-submit');
+    const insightCancelBtn = document.getElementById('btn-insight-cancel');
+
+    function resetInsightEdit() {
+      editingInsightId = null;
+      if (insightContent) insightContent.value = '';
+      if (insightSubmitBtn) insightSubmitBtn.textContent = '+ 记录感悟';
+      if (insightCancelBtn) insightCancelBtn.classList.add('hidden');
+    }
+
+    insightCancelBtn?.addEventListener('click', resetInsightEdit);
+
+    insightContent?.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        insightForm?.requestSubmit();
+      }
+    });
+
+    insightForm?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const content = insightContent.value.trim();
+      if (!content) return;
+      const tag = insightTag.value || '灵感';
+      if (!Array.isArray(state.insights)) state.insights = [];
+
+      if (editingInsightId) {
+        const target = state.insights.find((x) => x.id === editingInsightId);
+        if (target) {
+          target.content = content;
+          target.tag = tag;
+          target.updatedAt = formatDateTimeNow();
+        }
+        resetInsightEdit();
+        saveState();
+        renderInsights();
+        showToast('✏️ 心得感悟已更新');
+      } else {
+        state.insights.unshift({
+          id: 'ins-' + Date.now(),
+          tag,
+          content,
+          createdAt: formatDateTimeNow()
+        });
+        insightContent.value = '';
+        saveState();
+        renderInsights();
+        showToast('📖 已记下一条新的心得感悟！');
+      }
+    });
+
+    document.getElementById('insight-filters')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filter-pill');
+      if (!btn) return;
+      activeInsightFilter = btn.dataset.filter || 'all';
+      renderInsights();
+    });
+
+    document.getElementById('insights-list')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-i-action]');
+      if (!btn) return;
+      const card = btn.closest('.insight-card');
+      const id = card?.dataset?.insightId;
+      if (!id) return;
+
+      const action = btn.dataset.iAction;
+      if (action === 'edit') {
+        const target = state.insights.find((x) => x.id === id);
+        if (!target) return;
+        editingInsightId = id;
+        insightContent.value = target.content;
+        insightTag.value = target.tag || '灵感';
+        insightSubmitBtn.textContent = '💾 保存修改';
+        insightCancelBtn.classList.remove('hidden');
+        insightContent.focus();
+      } else if (action === 'delete') {
+        state.insights = state.insights.filter((x) => x.id !== id);
+        if (editingInsightId === id) resetInsightEdit();
+        saveState();
+        renderInsights();
       }
     });
 

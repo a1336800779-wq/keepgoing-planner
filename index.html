@@ -312,6 +312,49 @@
           <span class="legend-item"><i class="dot boss"></i> 🎁 周日双倍金币</span>
         </div>
       </section>
+
+      <!-- 2. 心得感悟记录区（位于历史遗留任务区正左边） -->
+      <section class="panel insights-panel" aria-label="心得感悟记录">
+        <div class="panel-header">
+          <div>
+            <h2 class="section-heading">📖 心得感悟 <span class="count-chip" id="insights-count">0</span></h2>
+            <p class="muted-text">平时随时记录灵感、读书心得或成长复盘，支持增删改与多端云同步。</p>
+          </div>
+        </div>
+
+        <form id="insight-form" class="insight-form">
+          <textarea
+            id="insight-content"
+            rows="3"
+            placeholder="写下此刻的心得感悟、读书笔记或复盘想法（Ctrl+Enter 快速保存）..."
+            required
+          ></textarea>
+          <div class="insight-form-bar">
+            <select id="insight-tag" aria-label="心得分类">
+              <option value="灵感">💡 灵感</option>
+              <option value="读书">📚 读书</option>
+              <option value="成长">🌱 成长</option>
+              <option value="复盘">🧠 复盘</option>
+              <option value="生活">✨ 生活</option>
+            </select>
+            <div class="insight-form-btns">
+              <button type="button" id="btn-insight-cancel" class="ghost-btn small hidden">取消编辑</button>
+              <button type="submit" id="btn-insight-submit" class="btn-add">+ 记录感悟</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="insight-filters" id="insight-filters" role="group" aria-label="按标签筛选心得">
+          <button type="button" class="filter-pill active" data-filter="all">全部</button>
+          <button type="button" class="filter-pill" data-filter="灵感">💡 灵感</button>
+          <button type="button" class="filter-pill" data-filter="读书">📚 读书</button>
+          <button type="button" class="filter-pill" data-filter="成长">🌱 成长</button>
+          <button type="button" class="filter-pill" data-filter="复盘">🧠 复盘</button>
+          <button type="button" class="filter-pill" data-filter="生活">✨ 生活</button>
+        </div>
+
+        <ul id="insights-list" class="insights-list"></ul>
+      </section>
     </div>
 
     <!-- 右列 -->
