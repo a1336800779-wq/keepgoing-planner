@@ -2941,9 +2941,9 @@
   autoCollectPastUndoneToLegacy();
   renderAll();
 
-  // 若已配置云同步，启动时自动与云端同步一次
+  // 若已配置云同步，等首屏秒开渲染完毕后再异步静默同步，不阻塞启动
   if (syncConfig.token) {
-    syncWithCloud(false);
+    setTimeout(() => syncWithCloud(false), 300);
   } else {
     updateSyncStatusUI('offline', '未配置云同步 · 当前仅保存在本机浏览器');
   }
