@@ -205,6 +205,8 @@
       ],
       activeQuoteId: 'q-default-1',
       insights: [],
+      deletedIds: {},
+      updatedAt: 0,
       shieldsUsed: 0
     };
   }
@@ -258,6 +260,8 @@
         quotes,
         activeQuoteId: parsed.activeQuoteId || (quotes[0]?.id || ''),
         insights: Array.isArray(parsed.insights) ? parsed.insights : [],
+        deletedIds: parsed.deletedIds && typeof parsed.deletedIds === 'object' ? parsed.deletedIds : {},
+        updatedAt: Number(parsed.updatedAt) || 0,
         shieldsUsed: Number(parsed.shieldsUsed) || 0
       };
     } catch {
@@ -293,6 +297,14 @@
 
   let cloudPushTimer = null;
   let localBackupFileHandle = null;
+  let isSyncing = false;
+  let pendingResync = false;
+
+  function markDeleted(id) {
+    if (!id) return;
+    if (!state.deletedIds || typeof state.deletedIds !== 'object') state.deletedIds = {};
+    state.deletedIds[id] = Date.now();
+  }
 
   function saveSyncConfig() {
     localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncConfig));
@@ -326,17 +338,169 @@
     }
   }
 
+  // ---------- 双向智能合并引擎（绝不因为一端修改就清空另一端数据） ----------
+  function mergeArrayById(localArr, cloudArr, deletedIds, itemMerger) {
+    const map = new Map();
+    const put = (item, fromCloud) => {
+      if (!item || !item.id || deletedIds[item.id]) return;
+      if (!map.has(item.id)) {
+        map.set(item.id, { ...item });
+      } else {
+        const prev = map.get(item.id);
+        map.set(item.id, itemMerger ? itemMerger(prev, item, fromCloud) : { ...prev, ...item });
+      }
+    };
+    (Array.isArray(localArr) ? localArr : []).forEach((it) => put(it, false));
+    (Array.isArray(cloudArr) ? cloudArr : []).forEach((it) => put(it, true));
+    return Array.from(map.values());
+  }
+
+  function mergeStates(local, cloud) {
+    if (!cloud || typeof cloud !== 'object') return local;
+    const localTime = Number(local.updatedAt) || 0;
+    const cloudTime = Number(cloud.updatedAt) || 0;
+    const cloudIsNewer = cloudTime > localTime;
+
+    // 1. 合并删除墓碑（只保留最近 90 天，防止无限膨胀）
+    const cutoff = Date.now() - 90 * 24 * 3600 * 1000;
+    const deletedIds = {};
+    const collectDel = (obj) => {
+      if (!obj || typeof obj !== 'object') return;
+      Object.entries(obj).forEach(([k, ts]) => {
+        const t = Number(ts) || Date.now();
+        if (t >= cutoff) deletedIds[k] = Math.max(deletedIds[k] || 0, t);
+      });
+    };
+    collectDel(local.deletedIds);
+    collectDel(cloud.deletedIds);
+
+    // 2. 合并每一天的计划、打卡状态、心情、复盘笔记
+    const allDateKeys = new Set([
+      ...Object.keys(local.days || {}),
+      ...Object.keys(cloud.days || {})
+    ]);
+    const STATUS_RANK = { full: 3, mini: 2, shield: 1 };
+    const mergedDays = {};
+
+    allDateKeys.forEach((dk) => {
+      const ld = local.days?.[dk];
+      const cd = cloud.days?.[dk];
+      if (!ld) {
+        mergedDays[dk] = {
+          ...cd,
+          tasks: (cd.tasks || []).filter((t) => t && !deletedIds[t.id])
+        };
+        return;
+      }
+      if (!cd) {
+        mergedDays[dk] = {
+          ...ld,
+          tasks: (ld.tasks || []).filter((t) => t && !deletedIds[t.id])
+        };
+        return;
+      }
+
+      const mergedTasks = mergeArrayById(ld.tasks, cd.tasks, deletedIds, (a, b) => ({
+        ...(cloudIsNewer ? { ...a, ...b } : { ...b, ...a }),
+        done: Boolean(a.done || b.done),
+        expClaimed: Boolean(a.expClaimed || b.expClaimed)
+      }));
+
+      // 状态优先保留已打卡等级更高的，或较新端的非空值
+      const lRank = STATUS_RANK[ld.status] || 0;
+      const cRank = STATUS_RANK[cd.status] || 0;
+      const mergedStatus = lRank === cRank ? (cloudIsNewer ? cd.status : ld.status) : lRank > cRank ? ld.status : cd.status;
+      const mergedReward =
+        ld.rewardClaimed === 'full' || cd.rewardClaimed === 'full'
+          ? 'full'
+          : ld.rewardClaimed === 'mini' || cd.rewardClaimed === 'mini'
+            ? 'mini'
+            : 'none';
+
+      const appliedRoutineIds = Array.from(
+        new Set([...(ld.appliedRoutineIds || []), ...(cd.appliedRoutineIds || [])])
+      );
+
+      // 笔记不丢字：若一端为空则取另一端；若两边都有则取较新端
+      const mergedNote = !ld.note ? (cd.note || '') : !cd.note ? ld.note : cloudIsNewer ? cd.note : ld.note;
+      const mergedMood = !ld.mood ? (cd.mood || '') : !cd.mood ? ld.mood : cloudIsNewer ? cd.mood : ld.mood;
+
+      mergedDays[dk] = {
+        status: mergedStatus || null,
+        rewardClaimed: mergedReward,
+        appliedRoutineIds,
+        mood: mergedMood,
+        note: mergedNote,
+        tasks: mergedTasks
+      };
+    });
+
+    // 3. 合并每周战略目标
+    const allWeekKeys = new Set([
+      ...Object.keys(local.weeklyGoalsByWeek || {}),
+      ...Object.keys(cloud.weeklyGoalsByWeek || {})
+    ]);
+    const mergedWeekly = {};
+    allWeekKeys.forEach((wk) => {
+      mergedWeekly[wk] = mergeArrayById(
+        local.weeklyGoalsByWeek?.[wk],
+        cloud.weeklyGoalsByWeek?.[wk],
+        deletedIds,
+        (a, b) => ({
+          ...(cloudIsNewer ? { ...a, ...b } : { ...b, ...a }),
+          current: Math.max(Number(a.current) || 0, Number(b.current) || 0),
+          completedRewardClaimed: Boolean(a.completedRewardClaimed || b.completedRewardClaimed)
+        })
+      );
+    });
+
+    // 4. 合并每日必做、历史遗留、语录库、心得感悟、奖励屋
+    const mergedRoutines = mergeArrayById(local.dailyRoutines, cloud.dailyRoutines, deletedIds);
+    const mergedLegacy = mergeArrayById(local.legacyTasks, cloud.legacyTasks, deletedIds);
+    const mergedQuotes = mergeArrayById(local.quotes, cloud.quotes, deletedIds, (a, b) =>
+      cloudIsNewer ? { ...a, ...b } : { ...b, ...a }
+    );
+    const mergedInsights = mergeArrayById(local.insights, cloud.insights, deletedIds, (a, b) =>
+      cloudIsNewer ? { ...a, ...b } : { ...b, ...a }
+    );
+    const mergedRewards = mergeArrayById(local.rpg?.rewards, cloud.rpg?.rewards, deletedIds);
+
+    return {
+      settings: {
+        ...local.settings,
+        ...(cloudIsNewer ? cloud.settings || {} : {}),
+        intjMigrated: true
+      },
+      rpg: {
+        exp: Math.max(Number(local.rpg?.exp) || 0, Number(cloud.rpg?.exp) || 0),
+        coins: cloudIsNewer ? Number(cloud.rpg?.coins ?? local.rpg?.coins ?? 20) : Number(local.rpg?.coins ?? 20),
+        extraShields: Math.max(Number(local.rpg?.extraShields) || 0, Number(cloud.rpg?.extraShields) || 0),
+        rewards: mergedRewards.length > 0 ? mergedRewards : DEFAULT_REWARDS.map((r) => ({ ...r }))
+      },
+      dailyRoutines: mergedRoutines,
+      legacyTasks: mergedLegacy,
+      weeklyGoalsByWeek: mergedWeekly,
+      days: mergedDays,
+      quotes: mergedQuotes,
+      activeQuoteId: cloudIsNewer ? cloud.activeQuoteId || local.activeQuoteId : local.activeQuoteId || cloud.activeQuoteId,
+      insights: mergedInsights,
+      deletedIds,
+      shieldsUsed: Math.max(Number(local.shieldsUsed) || 0, Number(cloud.shieldsUsed) || 0),
+      updatedAt: Math.max(localTime, cloudTime, Date.now())
+    };
+  }
+
   function scheduleCloudPush() {
     if (!syncConfig.token) return;
     clearTimeout(cloudPushTimer);
     cloudPushTimer = setTimeout(() => {
-      pushStateToCloud(false);
-    }, 1500);
+      syncWithCloud(false, true);
+    }, 600);
   }
 
-  async function pushStateToCloud(verbose = false) {
+  async function pushStateToCloud(verbose = false, useKeepalive = false) {
     if (!syncConfig.token) return;
-    updateSyncStatusUI('syncing', '正在上传最新数据到云端...');
+    updateSyncStatusUI('syncing', '正在上传最新合并存档到云端...');
     try {
       const headers = {
         Authorization: `Bearer ${syncConfig.token}`,
@@ -351,20 +515,17 @@
         }
       };
 
-      let res;
-      if (syncConfig.gistId) {
-        res = await fetch(`https://api.github.com/gists/${syncConfig.gistId}`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify(payload)
-        });
-      } else {
-        res = await fetch('https://api.github.com/gists', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload)
-        });
-      }
+      const url = syncConfig.gistId
+        ? `https://api.github.com/gists/${syncConfig.gistId}`
+        : 'https://api.github.com/gists';
+
+      const res = await fetch(url, {
+        method: syncConfig.gistId ? 'PATCH' : 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+        keepalive: useKeepalive
+      });
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -376,15 +537,15 @@
       }
 
       const t = new Date().toLocaleTimeString();
-      updateSyncStatusUI('synced', `☁️ 云端已同步（${t}）· 电脑与 iPhone 自动互通`);
-      if (verbose) showToast('☁️ 已成功同步到云端！现在可复制配对码给 iPhone');
+      updateSyncStatusUI('synced', `☁️ 双向已合并同步（${t}）· 电脑与 iPhone 实时互通`);
+      if (verbose) showToast('☁️ 双向智能合并同步成功！两边数据完整保留');
     } catch (err) {
-      updateSyncStatusUI('error', `云同步失败：${err.message}（请检查 Token 是否勾选 gist 权限）`);
-      if (verbose) showToast('❌ 云同步失败，请检查 Token 权限或网络');
+      updateSyncStatusUI('error', `云同步失败：${err.message}（请检查网络或 Token 权限）`);
+      if (verbose) showToast('❌ 云同步失败，请检查网络或 Token 权限');
     }
   }
 
-  async function syncWithCloud(verbose = false) {
+  async function syncWithCloud(verbose = false, forcePush = false) {
     if (!syncConfig.token) {
       updateSyncStatusUI('offline', '未配置云同步 · 当前仅保存在本机浏览器');
       return;
@@ -393,43 +554,67 @@
       await pushStateToCloud(verbose);
       return;
     }
+    if (isSyncing) {
+      pendingResync = true;
+      return;
+    }
 
-    updateSyncStatusUI('syncing', '正在与云端比对最新存档...');
+    isSyncing = true;
+    updateSyncStatusUI('syncing', '正在拉取云端并智能合并...');
     try {
-      const res = await fetch(`https://api.github.com/gists/${syncConfig.gistId}`, {
+      const res = await fetch(`https://api.github.com/gists/${syncConfig.gistId}?t=${Date.now()}`, {
         headers: {
           Authorization: `Bearer ${syncConfig.token}`,
           Accept: 'application/vnd.github+json'
-        }
+        },
+        cache: 'no-store'
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const raw = data.files?.[GIST_FILENAME]?.content;
+
       if (raw) {
         const cloudState = JSON.parse(raw);
-        const cloudTime = Number(cloudState.updatedAt) || 0;
-        const localTime = Number(state.updatedAt) || 0;
+        // 合并前在本机留一份安全快照
+        try {
+          localStorage.setItem('keepgoing_pre_sync_backup_v1', JSON.stringify(state));
+        } catch {
+          // ignore quota
+        }
 
-        if (cloudTime > localTime) {
-          state = {
-            ...createDefaultState(),
-            ...cloudState,
-            settings: { ...state.settings, ...(cloudState.settings || {}), intjMigrated: true },
-            rpg: { ...state.rpg, ...(cloudState.rpg || {}) }
-          };
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          writeLocalAutoBackup();
+        const beforeLocalJson = JSON.stringify({ ...state, updatedAt: 0 });
+        const beforeCloudJson = JSON.stringify({ ...cloudState, updatedAt: 0 });
+        const merged = mergeStates(state, cloudState);
+        const afterMergedJson = JSON.stringify({ ...merged, updatedAt: 0 });
+
+        state = merged;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        writeLocalAutoBackup();
+
+        if (afterMergedJson !== beforeLocalJson) {
           document.documentElement.setAttribute('data-theme', state.settings.theme);
           renderAll();
-          updateSyncStatusUI('synced', `☁️ 已从云端拉取最新数据（${new Date().toLocaleTimeString()}）`);
-          if (verbose) showToast('☁️ 已从云端同步最新数据！');
-          return;
         }
+
+        // 只要合并后比云端有新内容（或本地有改动），就立刻推回云端
+        if (forcePush || afterMergedJson !== beforeCloudJson) {
+          await pushStateToCloud(verbose);
+        } else {
+          updateSyncStatusUI('synced', `☁️ 已是最新（${new Date().toLocaleTimeString()}）· 电脑与 iPhone 互通`);
+          if (verbose) showToast('☁️ 电脑与手机数据已完全同步！');
+        }
+      } else {
+        await pushStateToCloud(verbose);
       }
-      await pushStateToCloud(verbose);
     } catch (err) {
       updateSyncStatusUI('error', `同步检查失败：${err.message}`);
-      if (verbose) showToast('❌ 云端拉取失败，请检查网络或配置');
+      if (verbose) showToast('❌ 云端同步失败，请检查网络或配置');
+    } finally {
+      isSyncing = false;
+      if (pendingResync) {
+        pendingResync = false;
+        syncWithCloud(false, true);
+      }
     }
   }
 
@@ -2092,6 +2277,7 @@
         quoteCancelBtn.classList.remove('hidden');
         quoteInput.focus();
       } else if (action === 'delete') {
+        markDeleted(qId);
         state.quotes = state.quotes.filter((q) => q.id !== qId);
         if (editingQuoteId === qId) resetQuoteEditState();
         if (state.activeQuoteId === qId) {
@@ -2182,6 +2368,7 @@
         insightCancelBtn.classList.remove('hidden');
         insightContent.focus();
       } else if (action === 'delete') {
+        markDeleted(id);
         state.insights = state.insights.filter((x) => x.id !== id);
         if (editingInsightId === id) resetInsightEdit();
         saveState();
@@ -2234,6 +2421,7 @@
           renderWeeklyGoals();
         }
       } else if (action === 'delete') {
+        markDeleted(goalId);
         state.weeklyGoalsByWeek[weekKey] = goals.filter((g) => g.id !== goalId);
         saveState();
         renderWeeklyGoals();
@@ -2319,6 +2507,7 @@
         if (task.done && task.weeklyGoalId && task.weeklyAmount > 0) {
           applyWeeklyGoalDelta(task.weeklyWeekKey || getWeekKey(selectedDateKey), task.weeklyGoalId, -task.weeklyAmount);
         }
+        markDeleted(taskId);
         day.tasks = day.tasks.filter((t) => t.id !== taskId);
         if (focusTimer.taskId === taskId) closeFocusTimer();
         saveState();
@@ -2367,6 +2556,7 @@
         renderAll();
         showToast('✅ 历史遗留任务已清算，战利品到手！');
       } else if (action === 'delete') {
+        markDeleted(legacyId);
         state.legacyTasks = state.legacyTasks.filter((x) => x.id !== legacyId);
         saveState();
         renderLegacyTasks();
@@ -2441,6 +2631,7 @@
       const btn = e.target.closest('button[data-del-routine]');
       if (!btn) return;
       const rtId = btn.dataset.delRoutine;
+      markDeleted(rtId);
       state.dailyRoutines = state.dailyRoutines.filter((r) => r.id !== rtId);
       saveState();
       renderRoutinesModal();
@@ -2605,12 +2796,32 @@
       });
     }
 
-    // 切回页面时自动拉取手机/电脑另一端的最新更新
+    // 切回页面时自动双向合并；离开/关闭页面时立即保底上传防丢数据
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && syncConfig.token) {
+      if (!syncConfig.token) return;
+      if (document.visibilityState === 'visible') {
         syncWithCloud(false);
+      } else if (document.visibilityState === 'hidden' && cloudPushTimer) {
+        clearTimeout(cloudPushTimer);
+        cloudPushTimer = null;
+        pushStateToCloud(false, true);
       }
     });
+
+    window.addEventListener('pagehide', () => {
+      if (syncConfig.token && cloudPushTimer) {
+        clearTimeout(cloudPushTimer);
+        cloudPushTimer = null;
+        pushStateToCloud(false, true);
+      }
+    });
+
+    // 在线期间每 30 秒静默检查并双向合并一次，保证电脑和手机随时同步
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && syncConfig.token && !isSyncing) {
+        syncWithCloud(false);
+      }
+    }, 30000);
 
     document.getElementById('btn-export-json').addEventListener('click', () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
