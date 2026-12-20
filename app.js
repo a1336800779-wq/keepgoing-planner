@@ -204,6 +204,7 @@
         { id: 'q-default-2', text: '先做 2 分钟，行动本身会带来动力。', createdAt: today }
       ],
       activeQuoteId: 'q-default-1',
+      activeQuoteUpdatedAt: 0,
       insights: [],
       deletedIds: {},
       updatedAt: 0,
@@ -259,6 +260,7 @@
         days: parsed.days && typeof parsed.days === 'object' ? parsed.days : {},
         quotes,
         activeQuoteId: parsed.activeQuoteId || (quotes[0]?.id || ''),
+        activeQuoteUpdatedAt: Number(parsed.activeQuoteUpdatedAt) || 0,
         insights: Array.isArray(parsed.insights) ? parsed.insights : [],
         deletedIds: parsed.deletedIds && typeof parsed.deletedIds === 'object' ? parsed.deletedIds : {},
         updatedAt: Number(parsed.updatedAt) || 0,
@@ -465,6 +467,27 @@
     );
     const mergedRewards = mergeArrayById(local.rpg?.rewards, cloud.rpg?.rewards, deletedIds);
 
+    const localQuoteTs = Number(local.activeQuoteUpdatedAt) || 0;
+    const cloudQuoteTs = Number(cloud.activeQuoteUpdatedAt) || 0;
+    let mergedActiveQuoteId;
+    let mergedActiveQuoteTs;
+    if (cloudQuoteTs !== localQuoteTs) {
+      const useCloudQuote = cloudQuoteTs > localQuoteTs;
+      mergedActiveQuoteId = useCloudQuote ? cloud.activeQuoteId : local.activeQuoteId;
+      mergedActiveQuoteTs = Math.max(localQuoteTs, cloudQuoteTs);
+    } else {
+      // 兼容旧数据：若一方仍是默认语录而另一方已选了自定义语录，优先用自定义语录
+      const localIsDef = !local.activeQuoteId || local.activeQuoteId.startsWith('q-default-');
+      const cloudIsDef = !cloud.activeQuoteId || cloud.activeQuoteId.startsWith('q-default-');
+      if (localIsDef && !cloudIsDef) mergedActiveQuoteId = cloud.activeQuoteId;
+      else if (!localIsDef && cloudIsDef) mergedActiveQuoteId = local.activeQuoteId;
+      else mergedActiveQuoteId = cloudIsNewer ? cloud.activeQuoteId || local.activeQuoteId : local.activeQuoteId || cloud.activeQuoteId;
+      mergedActiveQuoteTs = localQuoteTs;
+    }
+    if (mergedActiveQuoteId && !mergedQuotes.some((q) => q.id === mergedActiveQuoteId)) {
+      mergedActiveQuoteId = mergedQuotes[0]?.id || '';
+    }
+
     return {
       settings: {
         ...local.settings,
@@ -482,7 +505,8 @@
       weeklyGoalsByWeek: mergedWeekly,
       days: mergedDays,
       quotes: mergedQuotes,
-      activeQuoteId: cloudIsNewer ? cloud.activeQuoteId || local.activeQuoteId : local.activeQuoteId || cloud.activeQuoteId,
+      activeQuoteId: mergedActiveQuoteId,
+      activeQuoteUpdatedAt: mergedActiveQuoteTs,
       insights: mergedInsights,
       deletedIds,
       shieldsUsed: Math.max(Number(local.shieldsUsed) || 0, Number(cloud.shieldsUsed) || 0),
@@ -2223,6 +2247,7 @@
       const idx = state.quotes.findIndex((q) => q.id === state.activeQuoteId);
       const next = state.quotes[(idx + 1) % state.quotes.length];
       state.activeQuoteId = next.id;
+      state.activeQuoteUpdatedAt = Date.now();
       saveState();
       renderQuotes();
     });
@@ -2239,6 +2264,7 @@
         if (target) {
           target.text = text;
           state.activeQuoteId = target.id;
+          state.activeQuoteUpdatedAt = Date.now();
         }
         resetQuoteEditState();
         saveState();
@@ -2248,6 +2274,7 @@
         const newQ = { id: 'q-' + Date.now(), text, createdAt: getTodayKey() };
         state.quotes.unshift(newQ);
         state.activeQuoteId = newQ.id;
+        state.activeQuoteUpdatedAt = Date.now();
         quoteInput.value = '';
         saveState();
         renderQuotes();
@@ -2264,6 +2291,7 @@
 
       if (action === 'select') {
         state.activeQuoteId = qId;
+        state.activeQuoteUpdatedAt = Date.now();
         saveState();
         renderQuotes();
         toggleQuoteDrawer(false);
@@ -2282,6 +2310,7 @@
         if (editingQuoteId === qId) resetQuoteEditState();
         if (state.activeQuoteId === qId) {
           state.activeQuoteId = state.quotes[0]?.id || '';
+          state.activeQuoteUpdatedAt = Date.now();
         }
         saveState();
         renderQuotes();
