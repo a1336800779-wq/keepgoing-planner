@@ -145,6 +145,26 @@
     </div>
   </header>
 
+  <!-- 手机端专属顶部吸顶分段导航栏（电脑端完全隐藏，彻底避开右下角 Netlify 浮标） -->
+  <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="手机端导航">
+    <button type="button" class="m-tab active" data-mtab="today">
+      <span class="m-tab-icon">⚔️</span>
+      <span class="m-tab-label">今日</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="calendar">
+      <span class="m-tab-icon">📅</span>
+      <span class="m-tab-label">日历</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="weekly">
+      <span class="m-tab-icon">🗺️</span>
+      <span class="m-tab-label">周目标</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="insights">
+      <span class="m-tab-icon">📖</span>
+      <span class="m-tab-label">感悟</span>
+    </button>
+  </nav>
+
   <!-- 游戏角色 HUD + 核心激励仪表盘 -->
   <section class="stats-strip" aria-label="玩家等级与闯关进度">
     <div class="stat-card hero-card">
@@ -651,26 +671,6 @@
       </div>
     </div>
   </div>
-
-  <!-- 手机端专属底部原生导航栏（电脑端完全隐藏） -->
-  <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="手机端底部导航">
-    <button type="button" class="m-tab active" data-mtab="today">
-      <span class="m-tab-icon">⚔️</span>
-      <span class="m-tab-label">今日</span>
-    </button>
-    <button type="button" class="m-tab" data-mtab="calendar">
-      <span class="m-tab-icon">📅</span>
-      <span class="m-tab-label">日历</span>
-    </button>
-    <button type="button" class="m-tab" data-mtab="weekly">
-      <span class="m-tab-icon">🗺️</span>
-      <span class="m-tab-label">周目标</span>
-    </button>
-    <button type="button" class="m-tab" data-mtab="insights">
-      <span class="m-tab-icon">📖</span>
-      <span class="m-tab-label">感悟</span>
-    </button>
-  </nav>
 
   <script src="app.js"></script>
 </body>

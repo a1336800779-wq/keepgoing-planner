@@ -2387,59 +2387,69 @@ html, body {
     max-height: none;
   }
 
-  /* 原生 iOS 毛玻璃底部 4-Tab 导航栏 */
+  /* 顶部 4 卡排序：等级通栏 -> 连击 & 护盾工整并排 -> 下一成就通栏 */
+  .hero-card { order: 1; }
+  .streak-card { order: 2; }
+  .shield-card { order: 3; }
+  .milestone-card { order: 4; }
+
+  /* 顶部吸顶 iOS 胶囊分段导航栏（彻底避开右下角 Netlify 浮标） */
   .mobile-tabbar {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 980;
-    padding: 6px 8px max(10px, env(safe-area-inset-bottom));
-    background: rgba(15, 18, 36, 0.86);
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.28);
+    gap: 4px;
+    position: sticky;
+    top: max(8px, env(safe-area-inset-top));
+    z-index: 950;
+    margin: 0 auto 14px;
+    padding: 4px;
+    border-radius: 15px;
+    background: rgba(15, 18, 36, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
   }
 
   [data-theme="light"] .mobile-tabbar {
     background: rgba(255, 255, 255, 0.88);
-    border-top: 1px solid rgba(139, 92, 246, 0.18);
-    box-shadow: 0 -6px 24px rgba(109, 40, 217, 0.08);
+    border: 1px solid rgba(139, 92, 246, 0.2);
+    box-shadow: 0 6px 20px rgba(109, 40, 217, 0.1);
   }
 
   .m-tab {
     background: transparent;
     color: var(--text-muted);
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    padding: 4px 2px;
-    border-radius: 12px;
-    font-weight: 650;
+    gap: 4px;
+    height: 36px;
+    padding: 0 4px;
+    border-radius: 11px;
+    font-weight: 700;
   }
 
   .m-tab-icon {
-    font-size: 1.22rem;
-    line-height: 1.1;
+    font-size: 0.95rem;
+    line-height: 1;
     transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   .m-tab-label {
-    font-size: 0.68rem;
-    line-height: 1.1;
+    font-size: 0.78rem;
+    line-height: 1;
+    white-space: nowrap;
   }
 
   .m-tab.active {
-    color: var(--cyan);
-    background: var(--cyan-soft);
+    color: #ffffff;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
   }
 
   .m-tab.active .m-tab-icon {
-    transform: translateY(-2px) scale(1.1);
+    transform: scale(1.08);
   }
 }
