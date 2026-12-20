@@ -2143,6 +2143,33 @@
       if (e.target === clearOverlay) hideStageClearOverlay();
     });
 
+    // 📱 手机端底部 4-Tab 导航 & 顶部「⋯」更多工具栏（电脑端完全隐藏不受影响）
+    const mobileTabbar = document.getElementById('mobile-tabbar');
+    const mobileMoreBtn = document.getElementById('btn-mobile-more');
+
+    function setMobileTab(tabName) {
+      document.body.dataset.mobileTab = tabName;
+      document.querySelectorAll('#mobile-tabbar .m-tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mtab === tabName);
+      });
+      document.body.classList.remove('mobile-more-open');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    if (!document.body.dataset.mobileTab) {
+      document.body.dataset.mobileTab = 'today';
+    }
+
+    mobileTabbar?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.m-tab');
+      if (!btn) return;
+      setMobileTab(btn.dataset.mtab || 'today');
+    });
+
+    mobileMoreBtn?.addEventListener('click', () => {
+      document.body.classList.toggle('mobile-more-open');
+    });
+
     // 日历翻月 & 今天
     document.getElementById('btn-prev-month').addEventListener('click', () => {
       viewMonth--;

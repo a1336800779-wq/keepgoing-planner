@@ -141,6 +141,7 @@
         <span id="sync-status-dot" class="sync-dot offline"></span>
         <span id="sync-btn-label">☁️ 同步 / 备份</span>
       </button>
+      <button id="btn-mobile-more" class="icon-btn mobile-only-btn" title="更多设置（每日必做/换壁纸/特效/音效）" aria-label="更多设置">⋯</button>
     </div>
   </header>
 
@@ -650,6 +651,26 @@
       </div>
     </div>
   </div>
+
+  <!-- 手机端专属底部原生导航栏（电脑端完全隐藏） -->
+  <nav id="mobile-tabbar" class="mobile-tabbar" aria-label="手机端底部导航">
+    <button type="button" class="m-tab active" data-mtab="today">
+      <span class="m-tab-icon">⚔️</span>
+      <span class="m-tab-label">今日</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="calendar">
+      <span class="m-tab-icon">📅</span>
+      <span class="m-tab-label">日历</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="weekly">
+      <span class="m-tab-icon">🗺️</span>
+      <span class="m-tab-label">周目标</span>
+    </button>
+    <button type="button" class="m-tab" data-mtab="insights">
+      <span class="m-tab-icon">📖</span>
+      <span class="m-tab-label">感悟</span>
+    </button>
+  </nav>
 
   <script src="app.js"></script>
 </body>
