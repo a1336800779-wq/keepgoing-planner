@@ -2553,9 +2553,15 @@
       } else if (action === 'focus') {
         startFocusTimer(task);
       } else if (action === 'legacy') {
+        markDeleted(taskId);
         day.tasks = day.tasks.filter((t) => t.id !== taskId);
         if (focusTimer.taskId === taskId) closeFocusTimer();
-        state.legacyTasks.unshift({ ...task, fromDate: selectedDateKey, done: false });
+        state.legacyTasks.unshift({
+          ...task,
+          id: `leg-${selectedDateKey}-${task.id}`,
+          fromDate: selectedDateKey,
+          done: false
+        });
         saveState();
         renderAll();
         showToast('📦 已移入「历史遗留任务区」，轻装上阵！');
@@ -2580,7 +2586,13 @@
         return;
       }
       undone.reverse().forEach((t) => {
-        state.legacyTasks.unshift({ ...t, fromDate: selectedDateKey, done: false });
+        markDeleted(t.id);
+        state.legacyTasks.unshift({
+          ...t,
+          id: `leg-${selectedDateKey}-${t.id}`,
+          fromDate: selectedDateKey,
+          done: false
+        });
       });
       day.tasks = day.tasks.filter((t) => t.done);
       saveState();
@@ -2599,13 +2611,15 @@
 
       const action = btn.dataset.lAction;
       if (action === 'restore') {
+        markDeleted(legacyId);
         state.legacyTasks = state.legacyTasks.filter((x) => x.id !== legacyId);
         const day = ensureDay(selectedDateKey);
-        day.tasks.push({ ...item, id: 'restored-' + Date.now(), done: false, isLegacyCarry: true });
+        day.tasks.push({ ...item, id: 'restored-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5), done: false, isLegacyCarry: true });
         saveState();
         renderAll();
         showToast(`⚔️ 已调回至 ${selectedDateKey} 的任务副本`);
       } else if (action === 'complete') {
+        markDeleted(legacyId);
         state.legacyTasks = state.legacyTasks.filter((x) => x.id !== legacyId);
         handleTaskCompleted(item, btn);
         saveState();
@@ -2981,7 +2995,11 @@
         const undone = day.tasks.filter((t) => !t.done);
         if (undone.length === 0) return;
         undone.forEach((t) => {
-          state.legacyTasks.unshift({ ...t, fromDate: t.fromDate || dateKey, done: false });
+          markDeleted(t.id);
+          const legId = `leg-${dateKey}-${t.id}`;
+          if (!state.deletedIds?.[legId] && !state.legacyTasks.some((x) => x.id === legId)) {
+            state.legacyTasks.unshift({ ...t, id: legId, fromDate: t.fromDate || dateKey, done: false });
+          }
           moved++;
         });
         day.tasks = day.tasks.filter((t) => t.done);
