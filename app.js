@@ -402,16 +402,29 @@
         return;
       }
 
-      const mergedTasks = mergeArrayById(ld.tasks, cd.tasks, deletedIds, (a, b) => ({
-        ...(cloudIsNewer ? { ...a, ...b } : { ...b, ...a }),
-        done: Boolean(a.done || b.done),
-        expClaimed: Boolean(a.expClaimed || b.expClaimed)
-      }));
+      const mergedTasks = mergeArrayById(ld.tasks, cd.tasks, deletedIds, (a, b) => {
+        const aTs = Number(a.doneUpdatedAt) || 0;
+        const bTs = Number(b.doneUpdatedAt) || 0;
+        const mergedDone = aTs !== bTs ? (bTs > aTs ? Boolean(b.done) : Boolean(a.done)) : Boolean(a.done || b.done);
+        return {
+          ...(cloudIsNewer ? { ...a, ...b } : { ...b, ...a }),
+          done: mergedDone,
+          doneUpdatedAt: Math.max(aTs, bTs),
+          expClaimed: Boolean(a.expClaimed || b.expClaimed)
+        };
+      });
 
-      // 状态优先保留已打卡等级更高的，或较新端的非空值
-      const lRank = STATUS_RANK[ld.status] || 0;
-      const cRank = STATUS_RANK[cd.status] || 0;
-      const mergedStatus = lRank === cRank ? (cloudIsNewer ? cd.status : ld.status) : lRank > cRank ? ld.status : cd.status;
+      // 打卡状态以最近一次显式操作（statusUpdatedAt）为准，确保「取消已通关」不会被旧云端改回
+      const lStatusTs = Number(ld.statusUpdatedAt) || 0;
+      const cStatusTs = Number(cd.statusUpdatedAt) || 0;
+      let mergedStatus;
+      if (lStatusTs !== cStatusTs) {
+        mergedStatus = cStatusTs > lStatusTs ? cd.status : ld.status;
+      } else {
+        const lRank = STATUS_RANK[ld.status] || 0;
+        const cRank = STATUS_RANK[cd.status] || 0;
+        mergedStatus = lRank === cRank ? (cloudIsNewer ? cd.status : ld.status) : lRank > cRank ? ld.status : cd.status;
+      }
       const mergedReward =
         ld.rewardClaimed === 'full' || cd.rewardClaimed === 'full'
           ? 'full'
@@ -429,6 +442,7 @@
 
       mergedDays[dk] = {
         status: mergedStatus || null,
+        statusUpdatedAt: Math.max(lStatusTs, cStatusTs),
         rewardClaimed: mergedReward,
         appliedRoutineIds,
         mood: mergedMood,
@@ -1666,6 +1680,7 @@
     const prevStatus = day.status;
 
     day.status = nextStatus;
+    day.statusUpdatedAt = Date.now();
     if (nextStatus) lastAnimatedDateKey = dateKey;
 
     let expGain = 0;
@@ -2534,6 +2549,7 @@
       const action = btn.dataset.action;
       if (action === 'toggle') {
         task.done = !task.done;
+        task.doneUpdatedAt = Date.now();
         let weeklyEpicTriggered = false;
 
         if (task.done) {
